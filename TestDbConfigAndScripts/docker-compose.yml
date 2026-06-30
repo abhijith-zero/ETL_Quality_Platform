@@ -1,0 +1,34 @@
+services:
+  source-warehouse:
+    image: postgres:16
+    container_name: source-warehouse
+    environment:
+      POSTGRES_DB: source_warehouse
+      POSTGRES_USER: etl_user
+      POSTGRES_PASSWORD: etl_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./init-sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl_user -d source_warehouse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  target-warehouse:
+    image: postgres:16
+    container_name: target-warehouse
+    environment:
+      POSTGRES_DB: target_warehouse
+      POSTGRES_USER: etl_user
+      POSTGRES_PASSWORD: etl_pass
+    ports:
+      - "5434:5432"
+    volumes:
+      - ./init-sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl_user -d target_warehouse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
