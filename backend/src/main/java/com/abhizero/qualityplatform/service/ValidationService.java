@@ -5,30 +5,41 @@ import com.abhizero.qualityplatform.entity.TestResult;
 import com.abhizero.qualityplatform.entity.TestRule;
 import com.abhizero.qualityplatform.entity.TestSuite;
 import com.abhizero.qualityplatform.enums.ExecutionStatus;
-import com.abhizero.qualityplatform.enums.RuleType;
+import com.abhizero.qualityplatform.engine.DiffEngine;
+import com.abhizero.qualityplatform.engine.ReconEngine;
 import com.abhizero.qualityplatform.repository.TestExecutionRepository;
 import com.abhizero.qualityplatform.repository.TestResultRepository;
 import com.abhizero.qualityplatform.repository.TestRuleRepository;
 import com.abhizero.qualityplatform.repository.TestSuiteRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Async;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ValidationService {
 
     private final TestSuiteRepository suiteRepository;
     private final TestRuleRepository ruleRepository;
     private final TestExecutionRepository executionRepository;
     private final TestResultRepository resultRepository;
+    private final ReconEngine reconEngine;
+    private final DiffEngine diffEngine;
+    @Qualifier("suiteExecutor")
+    private final Executor suiteExecutor;
 
-    // Called by the controller — creates the execution record and returns immediately
+    // Called by the controller — creates the execution record and returns
+    // immediately. The run is submitted to the executor explicitly rather than
+    // via @Async: a self-invoked @Async method bypasses the Spring proxy and
+    // silently runs synchronously.
     public TestExecution triggerSuite(UUID suiteId, String triggeredBy) {
         TestSuite suite = suiteRepository.findByIdAndDeletedFalse(suiteId)
                 .orElseThrow(() -> new EntityNotFoundException("TestSuite not found: " + suiteId));
@@ -39,13 +50,13 @@ public class ValidationService {
         execution.setTriggeredBy(triggeredBy);
         execution = executionRepository.save(execution);
 
-        processAsync(execution.getId());
+        UUID executionId = execution.getId();
+        suiteExecutor.execute(() -> processExecution(executionId));
         return execution;
     }
 
     // Runs in a background thread — works through each active rule in the suite
-    @Async
-    public void processAsync(UUID executionId) {
+    public void processExecution(UUID executionId) {
         TestExecution execution = executionRepository.findById(executionId)
                 .orElseThrow(() -> new EntityNotFoundException("Execution not found: " + executionId));
 
@@ -66,7 +77,11 @@ public class ValidationService {
             }
 
             execution.setStatus(anyFailed ? ExecutionStatus.FAILED : ExecutionStatus.PASSED);
-        } catch (Exception e) {
+        } catch (Throwable t) {
+            // Throwable, not Exception: an Error (e.g. a native library failing
+            // to load in an engine) must also mark the execution ERROR instead
+            // of leaving it stuck in RUNNING forever
+            log.error("Execution {} failed with an unexpected error", executionId, t);
             execution.setStatus(ExecutionStatus.ERROR);
         } finally {
             execution.setCompletedAt(OffsetDateTime.now());
@@ -75,8 +90,24 @@ public class ValidationService {
     }
 
     private TestResult executeRule(TestRule rule, TestExecution execution) {
-        // TODO: delegate to ReconEngine or DiffEngine based on rule type
-        throw new UnsupportedOperationException("Engine not yet implemented for rule type: " + rule.getRuleType());
+        try {
+            return switch (rule.getRuleType()) {
+                case HIGH_LEVEL_RECON -> reconEngine.execute(rule, execution);
+                case MULTI_SOURCE_DIFF -> diffEngine.execute(rule, execution);
+            };
+        } catch (Throwable t) {
+            // Engines catch their own exceptions; this guards against Errors
+            // (native lib failures etc.) so one broken rule still records an
+            // ERROR result and the remaining rules keep running
+            log.error("Rule {} crashed", rule.getId(), t);
+            TestResult result = new TestResult();
+            result.setExecution(execution);
+            result.setRule(rule);
+            result.setStatus(com.abhizero.qualityplatform.enums.ResultStatus.ERROR);
+            result.setErrorMessage(t.toString());
+            result.setExecutionTimeMs(0L);
+            return result;
+        }
     }
 
     public TestExecution getStatus(UUID executionId) {

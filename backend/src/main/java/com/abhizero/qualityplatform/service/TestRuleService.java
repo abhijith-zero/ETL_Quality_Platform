@@ -1,7 +1,13 @@
 package com.abhizero.qualityplatform.service;
 
+import com.abhizero.qualityplatform.dto.RuleDataSourceRequest;
+import com.abhizero.qualityplatform.entity.DataSourceProfile;
+import com.abhizero.qualityplatform.entity.RuleDataSource;
+import com.abhizero.qualityplatform.entity.RuleDataSourceId;
 import com.abhizero.qualityplatform.entity.TestRule;
 import com.abhizero.qualityplatform.entity.TestSuite;
+import com.abhizero.qualityplatform.repository.DataSourceProfileRepository;
+import com.abhizero.qualityplatform.repository.RuleDataSourceRepository;
 import com.abhizero.qualityplatform.repository.TestRuleRepository;
 import com.abhizero.qualityplatform.repository.TestSuiteRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -17,6 +23,8 @@ public class TestRuleService {
 
     private final TestRuleRepository ruleRepository;
     private final TestSuiteRepository suiteRepository;
+    private final RuleDataSourceRepository ruleDataSourceRepository;
+    private final DataSourceProfileRepository dataSourceProfileRepository;
 
     public List<TestRule> findBySuite(UUID suiteId) {
         return ruleRepository.findBySuiteIdAndDeletedFalse(suiteId);
@@ -47,5 +55,26 @@ public class TestRuleService {
         TestRule existing = findById(id);
         existing.setDeleted(true);
         ruleRepository.save(existing);
+    }
+
+    public List<RuleDataSource> findDataSources(UUID ruleId) {
+        return ruleDataSourceRepository.findByIdRuleId(ruleId);
+    }
+
+    public RuleDataSource assignDataSource(UUID ruleId, RuleDataSourceRequest request) {
+        TestRule rule = findById(ruleId);
+        DataSourceProfile dataSource = dataSourceProfileRepository.findByIdAndDeletedFalse(request.dataSourceId())
+                .orElseThrow(() -> new EntityNotFoundException("DataSource not found: " + request.dataSourceId()));
+
+        RuleDataSource ruleDataSource = new RuleDataSource();
+        ruleDataSource.setId(new RuleDataSourceId(ruleId, request.sourceAlias()));
+        ruleDataSource.setRule(rule);
+        ruleDataSource.setDataSource(dataSource);
+        ruleDataSource.setRole(request.role());
+        return ruleDataSourceRepository.save(ruleDataSource);
+    }
+
+    public void removeDataSource(UUID ruleId, String sourceAlias) {
+        ruleDataSourceRepository.deleteById(new RuleDataSourceId(ruleId, sourceAlias));
     }
 }

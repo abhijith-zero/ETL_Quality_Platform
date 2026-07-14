@@ -1,0 +1,5 @@
+diff_type,order_id,source_customer_id,target_customer_id,source_order_amount,target_order_amount,source_currency,target_currency,source_status,target_status,source_load_date,target_load_date,source_updated_at,target_updated_at
+MISMATCH,0010a438-18d1-4457-ab13-c8fe14b2a627,b3ecb7f8-c6fe-4563-9227-fd9e15140a55,b3ecb7f8-c6fe-4563-9227-fd9e15140a55,520.44,1040.88,USD,USD,refunded,CORRUPTED,2026-07-08,2026-07-08,2026-07-08 21:05:00,2026-07-08 21:05:00
+MISMATCH,0026ceeb-58f9-42a9-b795-6ac0058ff036,89ca22d6-028b-4dc9-8748-e6120ca13731,89ca22d6-028b-4dc9-8748-e6120ca13731,237.22,474.44,USD,USD,refunded,CORRUPTED,2026-07-08,2026-07-08,2026-07-08 10:54:00,2026-07-08 10:54:00
+MISMATCH,00636317-1f33-4929-8be1-349e2a928707,55abf659-e6ed-407f-bd32-4fa2178dfa16,55abf659-e6ed-407f-bd32-4fa2178dfa16,1592.09,3184.18,USD,USD,pending,CORRUPTED,2026-07-08,2026-07-08,2026-07-08 17:56:00,2026-07-08 17:56:00
+SOURCE_ONLY,00ad4951-7113-4af1-81a7-6e3f8d4f3373,a4ccb252-2223-42ec-95fe-7f8e022c2424,,1301.47,,USD,,refunded,,2026-07-08,,2026-07-08 05:05:00,
